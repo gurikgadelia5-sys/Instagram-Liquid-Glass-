@@ -1,0 +1,366 @@
+
+name: Create Liquid Glass Project
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  bootstrap:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate Android project
+        run: |
+          mkdir -p app/src/main/java/com/liquidglass/app
+          mkdir -p app/src/main/java/com/liquidglass/app/hook
+          mkdir -p app/src/main/res/values
+          mkdir -p app/src/main/resources/META-INF/xposed
+          mkdir -p .github/workflows
+
+          cat > settings.gradle.kts <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "InstagramLiquidGlass"
+          include(":app")
+          EOF
+
+          cat > build.gradle.kts <<'EOF'
+          plugins {
+              id("com.android.application") version "8.13.2" apply false
+          }
+          EOF
+
+          cat > gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          EOF
+
+          cat > app/build.gradle.kts <<'EOF'
+          plugins {
+              id("com.android.application")
+          }
+
+          android {
+              namespace = "com.liquidglass.app"
+              compileSdk = 36
+
+              defaultConfig {
+                  applicationId = "com.liquidglass.app"
+                  minSdk = 28
+                  targetSdk = 35
+                  versionCode = 1
+                  versionName = "1.0.0"
+              }
+
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+
+              packaging {
+                  resources {
+                      excludes += "/META-INF/{AL2.0,LGPL2.1}"
+                  }
+              }
+          }
+
+          dependencies {
+              compileOnly("io.github.libxposed:api:102.0.0")
+          }
+          EOF
+
+          cat > app/src/main/resources/META-INF/xposed/java_init.list <<'EOF'
+          com.liquidglass.app.hook.MainModule
+          EOF
+
+          cat > app/src/main/resources/META-INF/xposed/scope.list <<'EOF'
+          com.instagram.android
+          EOF
+
+          cat > app/src/main/resources/META-INF/xposed/module.prop <<'EOF'
+          minApiVersion=102
+          targetApiVersion=102
+          staticScope=true
+          EOF
+
+          cat > app/src/main/res/values/strings.xml <<'EOF'
+          <resources>
+              <string name="app_name">Liquid Glass</string>
+              <string name="app_description">Liquid Glass interface for Instagram</string>
+          </resources>
+          EOF
+
+          cat > app/src/main/res/values/styles.xml <<'EOF'
+          <resources>
+              <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
+                  <item name="android:fontFamily">sans</item>
+                  <item name="android:colorAccent">#A78BFA</item>
+                  <item name="android:windowLightStatusBar">false</item>
+                  <item name="android:statusBarColor">#101018</item>
+                  <item name="android:navigationBarColor">#101018</item>
+                  <item name="android:windowBackground">#101018</item>
+              </style>
+          </resources>
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application
+                  android:allowBackup="false"
+                  android:label="@string/app_name"
+                  android:description="@string/app_description"
+                  android:theme="@style/AppTheme">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/java/com/liquidglass/app/hook/MainModule.java <<'EOF'
+          package com.liquidglass.app.hook;
+
+          import io.github.libxposed.api.XposedModule;
+
+          public class MainModule extends XposedModule {
+              public MainModule() {
+                  super();
+              }
+
+              @Override
+              public void onModuleLoaded(
+                  io.github.libxposed.api.XposedModuleInterface.ModuleLoadedParam param
+              ) {
+                  super.onModuleLoaded(param);
+                  log(3, "LiquidGlass", "Module loaded: " + param.getProcessName());
+              }
+          }
+          EOF
+
+          cat > app/src/main/java/com/liquidglass/app/MainActivity.java <<'EOF'
+          package com.liquidglass.app;
+
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.graphics.Color;
+          import android.graphics.Typeface;
+          import android.graphics.drawable.GradientDrawable;
+          import android.view.Gravity;
+          import android.view.View;
+          import android.widget.*;
+
+          public class MainActivity extends Activity {
+              int bg = Color.rgb(16,16,25);
+              int card = Color.rgb(35,35,49);
+              int accent = Color.rgb(167,139,250);
+              android.content.SharedPreferences prefs;
+
+              GradientDrawable shape(int color, int radius) {
+                  GradientDrawable d = new GradientDrawable();
+                  d.setColor(color);
+                  d.setCornerRadius(radius);
+                  d.setStroke(1, Color.argb(55,255,255,255));
+                  return d;
+              }
+
+              TextView text(String value, int size, int color) {
+                  TextView t = new TextView(this);
+                  t.setText(value);
+                  t.setTextSize(size);
+                  t.setTextColor(color);
+                  return t;
+              }
+
+              void section(LinearLayout root, String name) {
+                  TextView t = text(name, 18, Color.WHITE);
+                  t.setTypeface(null, Typeface.BOLD);
+                  t.setPadding(4,24,4,10);
+                  root.addView(t);
+              }
+
+              void setting(LinearLayout root, String name, String key,
+                           int min, int max, int def) {
+                  LinearLayout box = new LinearLayout(this);
+                  box.setOrientation(LinearLayout.VERTICAL);
+                  box.setPadding(18,14,18,14);
+                  box.setBackground(shape(card,26));
+
+                  TextView label = text(name,15,Color.WHITE);
+                  box.addView(label);
+
+                  SeekBar seek = new SeekBar(this);
+                  seek.setMax(max-min);
+                  seek.setProgress(prefs.getInt(key,def)-min);
+                  seek.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));
+                  box.addView(seek);
+
+                  TextView value = text(
+                      String.valueOf(prefs.getInt(key,def)),13,0xFFBDB8CC);
+                  box.addView(value);
+
+                  seek.setOnSeekBarChangeListener(
+                      new SeekBar.OnSeekBarChangeListener() {
+                          public void onProgressChanged(SeekBar s,int p,boolean user) {
+                              int v=p+min;
+                              value.setText(String.valueOf(v));
+                              if(user) prefs.edit().putInt(key,v).apply();
+                          }
+                          public void onStartTrackingTouch(SeekBar s) {}
+                          public void onStopTrackingTouch(SeekBar s) {}
+                      });
+
+                  LinearLayout.LayoutParams lp =
+                      new LinearLayout.LayoutParams(-1,-2);
+                  lp.bottomMargin=12;
+                  root.addView(box,lp);
+              }
+
+              void toggle(LinearLayout root,String name,String key,boolean def) {
+                  LinearLayout box = new LinearLayout(this);
+                  box.setGravity(Gravity.CENTER_VERTICAL);
+                  box.setPadding(18,10,18,10);
+                  box.setBackground(shape(card,24));
+
+                  TextView label=text(name,15,Color.WHITE);
+                  box.addView(label,new LinearLayout.LayoutParams(0,-2,1));
+
+                  Switch sw=new Switch(this);
+                  sw.setChecked(prefs.getBoolean(key,def));
+                  sw.setOnCheckedChangeListener((b,v)->
+                      prefs.edit().putBoolean(key,v).apply());
+                  box.addView(sw);
+
+                  LinearLayout.LayoutParams lp =
+                      new LinearLayout.LayoutParams(-1,-2);
+                  lp.bottomMargin=10;
+                  root.addView(box,lp);
+              }
+
+              @Override
+              protected void onCreate(Bundle saved) {
+                  super.onCreate(saved);
+                  prefs=getSharedPreferences("glass_settings",MODE_PRIVATE);
+
+                  ScrollView scroll=new ScrollView(this);
+                  scroll.setBackgroundColor(bg);
+
+                  LinearLayout root=new LinearLayout(this);
+                  root.setOrientation(LinearLayout.VERTICAL);
+                  root.setPadding(20,35,20,30);
+                  scroll.addView(root);
+
+                  TextView title=text("Liquid Glass",30,Color.WHITE);
+                  title.setTypeface(null,Typeface.BOLD);
+                  root.addView(title);
+
+                  root.addView(text("INSTAGRAM CUSTOMIZATION",11,accent));
+                  root.addView(text(
+                      "Floating islands • Glass effects • Personalization",
+                      13,0xFFBDB8CC));
+
+                  section(root,"General");
+                  toggle(root,"Enable module","enabled",true);
+                  toggle(root,"Dark glass","dark",true);
+
+                  section(root,"Glass appearance");
+                  setting(root,"Blur strength","blur",0,100,70);
+                  setting(root,"Transparency","transparency",0,100,65);
+                  setting(root,"Corner radius","radius",5,50,28);
+                  setting(root,"Border intensity","border",0,100,35);
+                  setting(root,"Shadow intensity","shadow",0,100,40);
+
+                  section(root,"Floating islands");
+                  toggle(root,"Separate back button","back",true);
+                  toggle(root,"Floating profile panel","profile",true);
+                  toggle(root,"Separate add button","add",true);
+                  toggle(root,"Separate call button","call",true);
+                  toggle(root,"Separate video button","video",true);
+
+                  setting(root,"Island spacing","spacing",0,40,12);
+                  setting(root,"Island size","island_size",30,80,52);
+
+                  section(root,"Information");
+                  TextView info=text(
+                      "Version 1.0.0\\nInstagram target: 461.0.0.0.0\\n"+
+                      "LSPosed API: 102\\n\\n"+
+                      "Settings interface preview. Instagram integration "+
+                      "will be added and tested in the next development stage.",
+                      13,0xFFBDB8CC);
+                  info.setPadding(18,18,18,18);
+                  info.setBackground(shape(card,24));
+                  root.addView(info);
+
+                  setContentView(scroll);
+              }
+          }
+          EOF
+
+          cat > .github/workflows/build.yml <<'EOF'
+          name: Build APK
+
+          on:
+            push:
+              branches: [main]
+            workflow_dispatch:
+
+          jobs:
+            build:
+              runs-on: ubuntu-latest
+              steps:
+                - uses: actions/checkout@v4
+                - uses: actions/setup-java@v4
+                  with:
+                    distribution: temurin
+                    java-version: 17
+                - uses: gradle/actions/setup-gradle@v4
+                  with:
+                    gradle-version: 8.13
+                - name: Build APK
+                  run: gradle assembleDebug
+                - uses: actions/upload-artifact@v4
+                  with:
+                    name: LiquidGlass-APK
+                    path: app/build/outputs/apk/debug/*.apk
+          EOF
+
+          cat > README.md <<'EOF'
+          # Instagram Liquid Glass
+
+          LSPosed module and Android settings application.
+
+          Target package: com.instagram.android
+          Target Instagram version: 461.0.0.0.0
+          Modern Xposed API: 102
+
+          The initial build contains the settings interface and module
+          registration. Instagram UI hooks are a separate development stage.
+          EOF
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git diff --cached --quiet || git commit -m "Generate Liquid Glass Android project"
+          git push
